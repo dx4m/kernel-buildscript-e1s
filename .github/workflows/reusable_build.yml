@@ -3,16 +3,11 @@ name: Reusable Kernel Build
 on:
   workflow_call:
     inputs:
-      enable_hymofs:
-        type: boolean
-        default: false
+      root:
+        description: "Root solution: none, suki, ksu or ksu-next"
+        type: string
+        default: none
       enable_susfs:
-        type: boolean
-        default: false
-      enable_ksu:
-        type: boolean
-        default: false
-      enable_suki:
         type: boolean
         default: false
       enable_bbg:
@@ -31,18 +26,12 @@ on:
         ksu_ver:
           description: "KernelSU-Version"
           value: ${{ jobs.build.outputs.ksu_ver }}
-        enable_hymofs:
-          description: "Enable HymoFS"
-          value: ${{ inputs.enable_hymofs }}
+        root:
+          description: "Root solution"
+          value: ${{ inputs.root }}
         enable_susfs:
           description: "Enable SuSFS"
           value: ${{ inputs.enable_susfs }}
-        enable_ksu:
-          description: "Enable KernelSU"
-          value: ${{ inputs.enable_ksu }}
-        enable_suki:
-          description: "Enable SukiSU Ultra"
-          value: ${{ inputs.enable_suki }}
         enable_bbg:
           description: "Enable Baseband-Guard"
           value: ${{ inputs.enable_bbg }}
@@ -52,7 +41,7 @@ on:
 
 jobs:
   build:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     outputs:
       kernel_ver: ${{ steps.version.outputs.kernel_ver }}
       samsung_patchlevel: ${{ steps.version.outputs.samsung_patchlevel }}
@@ -65,12 +54,10 @@ jobs:
       - name: Build Kernel
         uses: ./.github/actions/build_kernel
         with:
-          enable_ksu: ${{ inputs.enable_ksu }}
-          enable_suki: ${{ inputs.enable_suki }}
+          root: ${{ inputs.root }}
           enable_susfs: ${{ inputs.enable_susfs }}
-          enable_hymofs: ${{ inputs.enable_hymofs }}
           enable_bbg: ${{ inputs.enable_bbg }}
-          
+
       - name: Get Version Info
         id: version
         run: |

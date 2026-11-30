@@ -16,26 +16,15 @@ inputs:
   gh_token:
     description: 'Github Token'
     required: true
-  enable_hymofs:
-    description: 'Enable HymoFS'
-    required: false
-    type: boolean
-    default: false
   enable_susfs:
     description: 'Enable SuSFS'
     required: false
     type: boolean
     default: false
-  enable_ksu:
-    description: 'Enable KernelSU'
+  root:
+    description: 'Root solution: none, suki, ksu or ksu-next'
     required: false
-    type: boolean
-    default: false
-  enable_suki:
-    description: 'Enable SukiSU'
-    required: false
-    type: boolean
-    default: false
+    default: 'none'
   enable_bbg:
     description: 'Enable Baseband-Guard'
     required: false
@@ -56,15 +45,15 @@ runs:
         REPO: ${{ github.repository }}
       run: |
         git remote set-url origin https://$USERNAME:$GITHUB_TOKEN@github.com/$REPO.git
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       shell: bash
 
     - name: Generate Tag
       id: tag
       env:
-        EN_KSU: ${{ inputs.enable_ksu }}
-        EN_SUKI: ${{ inputs.enable_suki }}
+        ROOT: ${{ inputs.root }}
         EN_SUS: ${{ inputs.enable_susfs }}
-        EN_HYMO: ${{ inputs.enable_hymofs }}
         EN_BBG: ${{ inputs.enable_bbg }}
         SAM_PATCH: ${{ inputs.samsung_patchlevel }}
         KERN_VER: ${{ inputs.kernel_ver }}
@@ -72,19 +61,16 @@ runs:
       run: |
         BASE_TAG="$KERN_VER-$SAM_PATCH"
         SUFFIX=""
-        if [ "$EN_KSU" = true ]; then
-            SUFFIX="${SUFFIX}-ksu"
-            BASE_TAG="$BASE_TAG-$TAG_VER"
-        fi
-        if [ "$EN_SUKI" = true ]; then
-            SUFFIX="${SUFFIX}-suki"
+        case "$ROOT" in
+            suki)     SUFFIX="-suki" ;;
+            ksu)      SUFFIX="-ksu" ;;
+            ksu-next) SUFFIX="-ksunext" ;;
+        esac
+        if [ "$ROOT" != none ]; then
             BASE_TAG="$BASE_TAG-$TAG_VER"
         fi
         if [ "$EN_SUS" = true ]; then
             SUFFIX="${SUFFIX}-susfs"
-        fi
-        if [ "$EN_HYMO" = true ]; then
-            SUFFIX="${SUFFIX}-hymofs"
         fi
         if [ "$EN_BBG" = true ]; then
             SUFFIX="${SUFFIX}-bbg"
@@ -96,16 +82,20 @@ runs:
       shell: bash
 
     - name: Create and Push Tag
+      env:
+        ROOT: ${{ inputs.root }}
       run: |
         FEATURES=()
         ${{ inputs.enable_susfs == 'true' && 'FEATURES+=("SuSFS")' || '' }}
-        ${{ inputs.enable_hymofs == 'true' && 'FEATURES+=("+HymoFS")' || '' }}
         ${{ inputs.enable_bbg == 'true' && 'FEATURES+=("+Baseband-Guard")' || '' }}
-        
+
         KSU=()
-        ${{ inputs.enable_ksu == 'true' && 'KSU+=("KernelSU")' || '' }}
-        ${{ inputs.enable_suki == 'true' && 'KSU+=("SukiSU")' || '' }}
-        
+        case "$ROOT" in
+            suki)     KSU+=("SukiSU") ;;
+            ksu)      KSU+=("KernelSU") ;;
+            ksu-next) KSU+=("KernelSU-Next") ;;
+        esac
+
         MESSAGE="${{ inputs.kernel_ver }} Kernel-${{ inputs.samsung_patchlevel }}"
         
         [[ ${#KSU[@]} -gt 0 ]] && MESSAGE="$MESSAGE ${KSU[*]}"

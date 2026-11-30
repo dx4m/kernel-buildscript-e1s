@@ -14,17 +14,15 @@ jobs:
   build:
     uses: ./.github/workflows/reusable_build.yml
     with:
-      enable_hymofs: false
+      root: none
       enable_susfs: false
-      enable_ksu: false
-      enable_suki: false
       enable_bbg: ${{ github.event.inputs.bbg == 'true' }}
     secrets:
       GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
       
   release:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     needs: [build]
     steps:
       - name: Checkout Repository
@@ -45,10 +43,8 @@ jobs:
           tag_ver: ${{ needs.build.outputs.tag_ver }}-${{ needs.build.outputs.enable_bbg }}
           ksu_ver: ${{ needs.build.outputs.ksu_ver }}
           gh_token: ${{ secrets.GITHUB_TOKEN }}
-          enable_hymofs: ${{ needs.build.outputs.enable_hymofs }}
+          root: ${{ needs.build.outputs.root }}
           enable_susfs: ${{ needs.build.outputs.enable_susfs }}
-          enable_ksu: ${{ needs.build.outputs.enable_ksu }}
-          enable_suki: ${{ needs.build.outputs.enable_suki }}
           enable_bbg: ${{ needs.build.outputs.enable_bbg }}
 
       - name: Create GitHub Release

@@ -1,4 +1,4 @@
-name: Build with KernelSU
+name: Build with Root (SukiSU / KernelSU / KernelSU-Next)
 
 permissions:
   contents: write
@@ -6,39 +6,45 @@ permissions:
 on:
   workflow_dispatch:
     inputs:
-      bbg:
-        type: boolean
-        description: Enable Baseband-Guard
+      root:
+        type: choice
+        description: Root solution
+        default: KernelSU
+        options:
+          - KernelSU
+          - SukiSU-Nova
+          - KernelSU-Next
       sus:
         type: boolean
         description: Enable SuSFS
+      bbg:
+        type: boolean
+        description: Enable Baseband-Guard
 
 jobs:
   build:
     uses: ./.github/workflows/reusable_build.yml
     with:
-      enable_hymofs: false
-      enable_susfs: ${{ github.event.inputs.sus == 'true' }}
-      enable_ksu: true
-      enable_suki: false
-      enable_bbg: ${{ github.event.inputs.bbg == 'true' }}
+      root: ${{ inputs.root == 'SukiSU-Nova' && 'suki' || inputs.root == 'KernelSU-Next' && 'ksu-next' || 'ksu' }}
+      enable_susfs: ${{ inputs.sus }}
+      enable_bbg: ${{ inputs.bbg }}
     secrets:
       GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
-      
+
   release:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     needs: [build]
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v6
-        
+
       - name: Download Artifacts
         uses: actions/download-artifact@v7
         with:
           name: boot_images-${{ github.sha }}
           path: artifacts/
-        
+
       - name: Create Git Tag
         uses: ./.github/actions/create_tag
         id: tag
@@ -48,10 +54,8 @@ jobs:
           tag_ver: ${{ needs.build.outputs.tag_ver }}
           ksu_ver: ${{ needs.build.outputs.ksu_ver }}
           gh_token: ${{ secrets.GITHUB_TOKEN }}
-          enable_hymofs: ${{ needs.build.outputs.enable_hymofs }}
+          root: ${{ needs.build.outputs.root }}
           enable_susfs: ${{ needs.build.outputs.enable_susfs }}
-          enable_ksu: ${{ needs.build.outputs.enable_ksu }}
-          enable_suki: ${{ needs.build.outputs.enable_suki }}
           enable_bbg: ${{ needs.build.outputs.enable_bbg }}
 
       - name: Create GitHub Release
@@ -59,10 +63,10 @@ jobs:
         with:
           tag_name: ${{ steps.tag.outputs.git_tag }}
           release_name: |
-            ${{ needs.build.outputs.kernel_ver }} Kernel-${{ needs.build.outputs.samsung_patchlevel }} KernelSU with SuSFS ${{ needs.build.outputs.ksu_ver }}
+            ${{ needs.build.outputs.kernel_ver }} Kernel-${{ needs.build.outputs.samsung_patchlevel }} ${{ inputs.root }}${{ inputs.sus && ' with SuSFS' || '' }} ${{ needs.build.outputs.ksu_ver }}
           files: "artifacts/*"
           gh_token: ${{ secrets.GITHUB_TOKEN }}
-          
+
       - name: Cleanup artifacts
         run: |
           rm -rf artifacts

@@ -1,49 +1,60 @@
 name: 'Build Kernel'
-description: 'Builds the kernel with optional KSU/SukiSU with SuSFS/HymoFS'
+description: 'Builds the kernel with optional SukiSU/KernelSU/KernelSU-Next and SuSFS'
 inputs:
-    enable_ksu:
-        description: 'Enable KernelSU'
+    root:
+        description: 'Root solution: none, suki, ksu or ksu-next'
         required: false
-        default: 'false'
-    enable_suki:
-        description: 'Enable SukiSU Ultra'
-        required: false
-        default: 'false'
+        default: 'none'
     enable_susfs:
         description: 'Enable SuSFS'
-        required: false
-        default: 'false'
-    enable_hymofs:
-        description: 'Enable HymoFS'
         required: false
         default: 'false'
     enable_bbg:
         description: 'Enable Baseband-Guard'
         required: false
         default: 'false'
-        
+
 runs:
     using: "composite"
     steps:
-        - name: Prepare Buildchain
+        - name: Maximize Github Runner Space
+          uses: justinthelaw/maximize-github-runner-space@v0.9.0
+          with:
+            remove-dotnet: 'true'
+            remove-android: 'true'
+            remove-haskell: 'true'
+            remove-codeql: 'true'
+
+        - name: Install Dependencies
           run: |
-            chmod +x *.sh
-            ./setup_buildchain.sh --runner --cleanKernel \
-                ${{ inputs.enable_ksu == 'true' && '--enableKSU' || '--disableKSU' }} \
-                ${{ inputs.enable_suki == 'true' && '--enableSuki' || '--disableSuki' }} \
-                ${{ inputs.enable_susfs == 'true' && '--enableSuSFS' || '--disableSuSFS' }} \
-                ${{ inputs.enable_hymofs == 'true' && '--enableHymoFS' || '--disableHymoFS' }} \
-                ${{ inputs.enable_bbg == 'true' && '--enableBBG' || '--disableBBG' }}
-          shell: bash
-        
-        - name: Build Kernel
-          run: |
-            ./build_kernel.sh \
-                ${{ inputs.enable_ksu && '--enable-ksu' || '' }} \
-                ${{ inputs.enable_suki && '--enable-suki' || '' }} \
-                ${{ inputs.enable_susfs && '--enable-susfs' || '' }} \
-                ${{ inputs.enable_hymofs && '--enable-hymofs' || '' }} \
-                ${{ inputs.enable_bbg && '--enable-bbg' || '' }} \
-                --disable-samsung-protection
+            sudo apt-get update
+            sudo apt-get install -y git gnupg flex bison bc build-essential zip unzip curl \
+                zlib1g-dev libssl-dev libelf-dev libxml2-utils xsltproc cpio python3
+            sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /usr/local/bin/repo
+            sudo chmod a+rx /usr/local/bin/repo
+            git config --global user.name "github-actions[bot]"
+            git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           shell: bash
 
+        - name: Prepare Buildchain
+          env:
+            ROOT: ${{ inputs.root }}
+          run: |
+            case "$ROOT" in
+                suki)     ROOT_FLAGS=(--enable-suki) ;;
+                ksu)      ROOT_FLAGS=(--enable-ksu) ;;
+                ksu-next) ROOT_FLAGS=(--enable-ksu-next) ;;
+                none)     ROOT_FLAGS=(--disable-suki --disable-ksu --disable-ksu-next) ;;
+                *)        echo "Unknown root solution: $ROOT"; exit 1 ;;
+            esac
+            chmod +x *.sh
+            ./setup_buildchain.sh --cleanKernel "${ROOT_FLAGS[@]}" \
+                ${{ inputs.enable_susfs == 'true' && '--enable-susfs' || '--disable-susfs' }} \
+                ${{ inputs.enable_bbg == 'true' && '--enable-bbg' || '--disable-bbg' }}
+          shell: bash
+
+        - name: Build Kernel
+          run: |
+            ./build_kernel.sh --disable-samsung-protection
+            df -h /
+          shell: bash

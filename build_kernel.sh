@@ -18,6 +18,7 @@ OUTPUT_DIR="${CURRENT_DIR}/out"
 DISABLE_SAMSUNG_PROTECTION=true
 ENABLE_SUKI=false
 ENABLE_KSU=false
+ENABLE_KSU_NEXT=false
 ENABLE_SUSFS=false
 ENABLE_BBG=false
 MENUCONFIG=false
@@ -26,20 +27,28 @@ CLEAN=false
 CONFIG=false
 SETVERSION=""
 LOCALVERSION=""
+OTHER_ARGS=()
 PATCHLEVEL="$(./setup_buildchain.sh --getSamsungPatchLevel)"
 
 VERSION="-android14-11-${PATCHLEVEL}-dx4m"
 TARGETSOC="s5e9945"
 
-if [ ! -d $PREBUILTS ]; then
+if [ ! -d "$PREBUILTS" ]; then
 	echo "[❌] Missing prebuilts"
 	exit 1
 fi
 
-if [ ! -d $KERNEL_DIR ]; then
+if [ ! -d "$KERNEL_DIR" ]; then
 	echo "[❌] Missing kernel"
 	exit 1
 fi
+
+# Load defaults from setup state files — CLI args below override these
+[ -f "${KERNELBUILD}/.config_suki" ]  && ENABLE_SUKI=true
+[ -f "${KERNELBUILD}/.config_ksu" ]   && ENABLE_KSU=true
+[ -f "${KERNELBUILD}/.config_ksu_next" ] && ENABLE_KSU_NEXT=true
+[ -f "${KERNELBUILD}/.config_susfs" ] && ENABLE_SUSFS=true
+[ -f "${KERNELBUILD}/.config_bbg" ]   && ENABLE_BBG=true
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -51,12 +60,32 @@ while [[ $# -gt 0 ]]; do
             ENABLE_SUKI=true
             shift
             ;;
+		--disable-suki)
+            ENABLE_SUKI=false
+            shift
+            ;;
 		--enable-ksu)
             ENABLE_KSU=true
             shift
             ;;
+		--disable-ksu)
+            ENABLE_KSU=false
+            shift
+            ;;
+		--enable-ksu-next)
+            ENABLE_KSU_NEXT=true
+            shift
+            ;;
+		--disable-ksu-next)
+            ENABLE_KSU_NEXT=false
+            shift
+            ;;
 		--enable-susfs)
 			ENABLE_SUSFS=true
+			shift
+			;;
+		--disable-susfs)
+			ENABLE_SUSFS=false
 			shift
 			;;
 		--disable-bbg)
@@ -103,10 +132,12 @@ if [ "$PRINTHELP" = true ]; then
 	printf "\tclean (cleans the out dir)\n"
 	echo "OPTIONS:"
 	printf "\t--disable-samsung-protection (DEFAULT DISABLED)\n"
-	printf "\t--disable-suki (Disables SukiSU Ultra in config. Follow SukiSU Ultra building guide)\n"
-	printf "\t--enable-suki (Enables SukiSU Ultra in config. Follow SukiSU Ultra building guide)\n"
-	printf "\t--disable-ksu (Disables KernelSU in config. Follow KernelSU building guide)\n"
+	printf "\t--enable-suki (Enables SukiSU-Nova in config. Follow SukiSU-Nova building guide)\n"
+	printf "\t--disable-suki (Disables SukiSU-Nova in config)\n"
 	printf "\t--enable-ksu (Enables KernelSU in config. Follow KernelSU building guide)\n"
+	printf "\t--disable-ksu (Disables KernelSU in config)\n"
+	printf "\t--enable-ksu-next (Enables KernelSU-Next in config)\n"
+	printf "\t--disable-ksu-next (Disables KernelSU-Next in config)\n"
 	printf "\t--disable-susfs (Disables SuSFS in config.)\n"
 	printf "\t--enable-susfs (Enables SuSFS in config.)\n"
 	printf "\t--disable-bbg (Disables Baseband-Guard in config.)\n"
@@ -204,6 +235,16 @@ if [ "$ENABLE_KSU" = true ]; then
 	fi
 fi
 
+if [ "$ENABLE_KSU_NEXT" = true ]; then
+	if [ ! -d "$KERNEL_DIR/KernelSU-Next" ]; then
+		echo "[❗] Can't enable KernelSU-Next in config. KernelSU-Next doesn't exist."
+		ENABLE_KSU_NEXT=false
+	else
+		DISABLE_SAMSUNG_PROTECTION=true
+		"${KERNEL_DIR}/scripts/config" --file "${CONFIG_FILE}" -e CONFIG_KSU
+	fi
+fi
+
 if [ "$ENABLE_SUSFS" = true ]; then
 	DISABLE_SAMSUNG_PROTECTION=true
 	"${KERNEL_DIR}/scripts/config" --file "${CONFIG_FILE}" \
@@ -211,7 +252,7 @@ if [ "$ENABLE_SUSFS" = true ]; then
 		-e CONFIG_KSU_SUSFS_SUS_KSTAT -e CONFIG_KSU_SUSFS_SPOOF_UNAME \
 		-e CONFIG_KSU_SUSFS_ENABLE_LOG -e CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
 		-e CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG -e CONFIG_KSU_SUSFS_OPEN_REDIRECT \
-		-e CONFIG_KSU_SUSFS_SUS_MAP
+		-e CONFIG_KSU_SUSFS_SUS_MAP -e KSU_SUSFS_INLINE_HOOK -e KSU_SUSFS_PRIORITY_UID_FILTER
 fi
 
 # Disable Samsung Protection
@@ -264,19 +305,20 @@ echo "LOCALVERSION: $LOCALVERSION"
   --set-str CONFIG_LOCALVERSION "$LOCALVERSION" -d CONFIG_LOCALVERSION_AUTO
 
 
-# Fix Kernel Version to remove + (The + stands for dirty kernel -- because we patch it and the changes are not in a commit)
-sed -i 's/echo "+"$/echo ""/' $KERNEL_DIR/scripts/setlocalversion
+# Temporarily remove the dirty "+" marker (we patch the tree outside of git commits)
+sed -i 's/echo "+"$/echo ""/' "$KERNEL_DIR/scripts/setlocalversion"
+trap 'sed -i "s/echo \"\"$/echo \"+\"/" "$KERNEL_DIR/scripts/setlocalversion"' EXIT
 
 # Compile
 KBUILD_BUILD_USER="build-user" KBUILD_BUILD_HOST="build-host" make -j"$(nproc)" \
      -C "${KERNEL_DIR}" \
      O="${OUTPUT_DIR}" \
      ${ARGS} \
-     EXTRA_CFLAGS:=" -I$KERNEL_DIR/drivers/ufs/host/s5e9945/ -I$KERNEL_DIR/arch/arm64/kvm/hyp/include -DCFG80211_SINGLE_NETDEV_MULTI_LINK_SUPPORT -DTARGET_SOC=${TARGETSOC}"
+     TARGET_SOC="${TARGETSOC}" \
+     EXTRA_CFLAGS:=" -I$KERNEL_DIR/drivers/ufs/host/s5e9945/ -I$KERNEL_DIR/arch/arm64/kvm/hyp/include -DCFG80211_SINGLE_NETDEV_MULTI_LINK_SUPPORT -DTARGET_SOC=${TARGETSOC} -Wno-error=fortify-source"
 
-
-# Restore fix from earlier
-sed -i 's/echo ""$/echo "+"/' $KERNEL_DIR/scripts/setlocalversion
+trap - EXIT
+sed -i 's/echo ""$/echo "+"/' "$KERNEL_DIR/scripts/setlocalversion"
 
 if [ -e $OUTPUT_DIR/arch/arm64/boot/Image ]; then
 	echo "[✅] Kernel build finished."
@@ -292,4 +334,5 @@ if [ -e $OUTPUT_DIR/arch/arm64/boot/Image ]; then
         echo "[✅] AnyKernel3 image at ${CURRENT_DIR}/AK3-Kernel.zip"
 else
 	echo "[❌] Kernel build failed."
+	exit 1
 fi

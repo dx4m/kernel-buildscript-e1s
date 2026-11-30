@@ -1,7 +1,6 @@
 # Kernel Build Script for the Samsung Galaxy S24 (Exynos) - SM-921B
 
-[![Build with SukiSU](https://github.com/dx4m/kernel-buildscript-e1s/actions/workflows/build_suki.yml/badge.svg)](https://github.com/dx4m/kernel-buildscript-e1s/actions/workflows/build_suki.yml)
-[![Build with KernelSU](https://github.com/dx4m/kernel-buildscript-e1s/actions/workflows/build_ksu.yml/badge.svg)](https://github.com/dx4m/kernel-buildscript-e1s/actions/workflows/build_ksu.yml)
+[![Build with Root](https://github.com/dx4m/kernel-buildscript-e1s/actions/workflows/build_root.yml/badge.svg)](https://github.com/dx4m/kernel-buildscript-e1s/actions/workflows/build_root.yml)
 [![Build clean Kernel](https://github.com/dx4m/kernel-buildscript-e1s/actions/workflows/build_clean.yml/badge.svg)](https://github.com/dx4m/kernel-buildscript-e1s/actions/workflows/build_clean.yml)
 [![Issues](https://img.shields.io/github/issues/dx4m/kernel-buildscript-e1s?color=%230055AA)](https://github.com/dx4m/kernel-buildscript-e1s/issues)
 [![Pull Requests](https://img.shields.io/github/issues-pr/dx4m/kernel-buildscript-e1s?color=%230055AA)](https://github.com/dx4m/kernel-buildscript-e1s/pulls)
@@ -16,7 +15,8 @@ This repository contains a simple build script and environment setup for compili
 ## Intro
 
 - Automated setup of the Android build toolchain (prebuilts, clang, kernel build tools, etc.)
-- Support for custom build arguments (e.g. `--enable-ksu`, `--enable-suki`, `--disable-suki`) - Use `--help` for more info
+- Support for SukiSU-Nova, KernelSU and KernelSU-Next (e.g. `--enable-suki`, `--enable-ksu`, `--enable-ksu-next`) - Use `--help` for more info
+- `setup_buildchain.sh` remembers what was set up, so `build_kernel.sh` needs no extra arguments
 - `--disable-samsung-protection` is enabled by default, otherwise your device won't boot.
 - Actions support
 - Also works on the [S24+ (SM-926B)](https://xdaforums.com/t/kernel-sukisu-ksu-susfs-hymofs-dx4m-kernel-for-s24-exynos-s921b.4756264/page-2#post-90422692)
@@ -55,44 +55,41 @@ This repository contains a simple build script and environment setup for compili
    git config --global user.name "Your Name"
    ```
 
-3. Setup the toolchain with SukiSU Ultra and SuSFS (downloads AOSP prebuilts):
+3. Setup the toolchain with KernelSU and SuSFS (downloads AOSP prebuilts):
    
    ```bash
    ./setup_buildchain.sh
    ```
+   or without SuSFS:
+   ```bash
+   ./setup_buildchain.sh --disable-susfs
+   ```
    
-  - To setup the toolchain with KernelSU instead of SukiSU Ultra use:
+  - To setup the toolchain with SukiSU-Nova instead of KernelSU use:
 	```bash
-	./setup_buildchain.sh --enableKSU --enableSuSFS
+	./setup_buildchain.sh --enable-suki --enable-susfs
 	```
-	or without SuSFS:
+
+  - To setup with KernelSU-Next (branch `dev-susfs` with SuSFS, `dev` without):
 	```bash
-	./setup_buildchain.sh --enableKSU --disableSuSFS
+	./setup_buildchain.sh --enable-ksu-next --enable-susfs
 	```
 	
   - To setup with clean sources:
 	```bash
-	./setup_buildchain.sh --disableSuki --disableSuSFS
+	./setup_buildchain.sh --disable-ksu --disable-susfs
 	```
 
-4. Build the kernel:
+  - To switch to a different setup later, add `--cleanKernel` to get fresh kernel sources.
+
+4. Build the kernel (uses what `setup_buildchain.sh` set up):
    ```bash
-   ./build_kernel.sh --enable-suki
+   ./build_kernel.sh
    ```
 
-  - To build with KernelSU instead of SukiSU Ultra:
+  - Options can still be overridden, e.g. build without SuSFS:
 	```bash
-	./build_kernel.sh --enable-ksu
-	```
-
-  - Build clean kernel:
-	```bash
-	./build_kernel.sh --disable-suki --disable-samsung-protection
-	```
-	
-  - Build with additional things like SuSFS or HymoFS:
-	```
-	./build_kernel.sh --enable-suki --enable-susfs --enable-hymofs
+	./build_kernel.sh --disable-susfs
 	```
 
   - For help use:
@@ -108,26 +105,8 @@ This repository contains a simple build script and environment setup for compili
    
 ## Github Actions
 
-You can fork this repository and spin up your own runner with this Docker composite.yml:
-```
-services:
-  actions_runner:
-    image: dx4m/kernel-buildscript-runner:latest
-    restart: unless-stopped
-    environment:
-      GITHUB_RUNNER_REPO_URL: https://github.com/example/kernel-buildscript-e1s
-      GITHUB_RUNNER_TOKEN: AKK........XYZ
-      GITHUB_USERNAME: example
-      GITHUB_EMAIL: example@example.com
-      GITHUB_RUNNER_VERSION: 2.330.0
-      GITHUB_RUNNER_NAME: example-runner-name
-    ports:
-      - 62991:22 #To have a way to ssh into it with username: build-user, pass: user
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-networks: {}
-```
-Make sure you populate the yaml file right. Then go to your repo -> Actions and spinn up a kernel build.
+The workflows run on GitHub-hosted runners, so no own runner is needed. Fork this repository, then go to your repo -> Actions and spin up a kernel build.
+Use "Build with Root" and pick KernelSU (default), SukiSU-Nova or KernelSU-Next from the drop-down, or "Build with Stock Kernel" for a clean kernel.
 When finished, you find your kernel on your repo -> Releases
 
 ## License
@@ -144,7 +123,7 @@ Special thanks to:
 - [AOSP Kernel Sources](https://android.googlesource.com/kernel/manifest/)
 - [Samsung Kernel Source(Github)](https://github.com/dx4m/android-kernel-samsung-e1s) or [Samsung Kernel Source(OSRC)](https://opensource.samsung.com/uploadSearch?searchValue=sm-s921b)
 - [Kernel Buildscript](https://github.com/dx4m/kernel_buildscript_gts10fewifi) for the Galaxy Tab S10 FE where this bases on
-- [SukiSU Ultra Project](https://github.com/sukisu-ultra/sukisu-ultra)
+- [SukiSU-Nova Project](https://github.com/SukiSU-Nova/SukiSU-Nova)
 - [KernelSU Project](https://github.com/tiann/KernelSU)
+- [KernelSU-Next (pershoot)](https://github.com/pershoot/KernelSU-Next)
 - [susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu)
-- [HymoFS](https://github.com/Anatdx/HymoFS)
